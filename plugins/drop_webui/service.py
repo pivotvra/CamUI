@@ -19,11 +19,9 @@ import time
 import cv2
 import numpy as np
 
-import alignment
-import calib_core
-import config
-import frame_quality
-from irrigation import calculate_irrigation
+from drop_rpi import alignment, config, frame_quality
+from drop_rpi.calibration import core as calib_core
+from drop_rpi.irrigation import calculate_irrigation
 
 from . import camera_io, render
 from .field_env import FieldEnvironment
@@ -158,7 +156,7 @@ class DropService:
         self.recorded_display_rev = None
         self.recorded = RecordedData(self, repo or os.path.dirname(data_dir))
         self._apply_camera_extras()
-        self.env = FieldEnvironment(repo or os.path.dirname(data_dir), data_dir, self._on_weather)
+        self.env = FieldEnvironment(data_dir, self._on_weather)
         if self.settings["eto_from_weather"]:
             self.env.start()
 

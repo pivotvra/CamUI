@@ -3,8 +3,8 @@ import time
 
 from flask import Blueprint, Response, abort, jsonify, render_template, request
 
-import alignment
-import calib_core
+from drop_rpi import alignment
+from drop_rpi.calibration import core as calib_core
 
 from . import render
 from .calib_session import CalibrationSession

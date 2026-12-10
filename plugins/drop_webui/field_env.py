@@ -1,17 +1,18 @@
 """
 GPS position + irrigation weather for the NDVI tab.
 
-A background thread reads a fix from the GPS receiver (repo gps.py) and
-fetches Open-Meteo data (repo weather.py) for it, so HTTP requests never block
+A background thread reads a fix from the GPS receiver and fetches Open-Meteo
+data from the drop_rpi package, so HTTP requests never block
 on the serial port or the network. A manual location (data/field_location.json)
 is used when set, and as a fallback while there is no GPS fix.
 """
-import importlib.util
 import json
 import math
 import os
 import threading
 import time
+
+from drop_rpi import gps as gps_module, weather as weather_module
 
 GPS_INTERVAL_S = 300          # re-read the position this often
 GPS_RETRY_S = 60              # after a failed read
@@ -21,13 +22,6 @@ WEATHER_RETRY_S = 120
 MOVE_REFRESH_KM = 1.0         # refetch weather when the position moves this far
 
 
-def _load(repo, name):
-    spec = importlib.util.spec_from_file_location(f"drop_{name}", os.path.join(repo, f"{name}.py"))
-    mod = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(mod)
-    return mod
-
-
 def _km(a, b):
     la1, lo1, la2, lo2 = map(math.radians, (a[0], a[1], b[0], b[1]))
     h = math.sin((la2 - la1) / 2) ** 2 + math.cos(la1) * math.cos(la2) * math.sin((lo2 - lo1) / 2) ** 2
@@ -35,7 +29,7 @@ def _km(a, b):
 
 
 class FieldEnvironment:
-    def __init__(self, repo, data_dir, on_weather=None):
+    def __init__(self, data_dir, on_weather=None):
         self.path = os.path.join(data_dir, "field_location.json")
         self.on_weather = on_weather
         self.lock = threading.Lock()
@@ -44,15 +38,7 @@ class FieldEnvironment:
         self.gps = {"fix": None, "t": None, "error": None}
         self.weather = {"summary": None, "t": None, "error": None, "location": None}
         self.manual = self._read_manual()
-        self.weather_mod, self.gps_mod = None, None
-        try:
-            self.weather_mod = _load(repo, "weather")
-        except Exception as exc:
-            self.weather["error"] = f"weather.py not available: {exc}"
-        try:
-            self.gps_mod = _load(repo, "gps")
-        except Exception as exc:
-            self.gps["error"] = f"GPS unavailable: {exc}"
+        self.weather_mod, self.gps_mod = weather_module, gps_module
 
     # ------------------------------------------------------------------ manual location
 

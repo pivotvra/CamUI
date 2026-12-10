@@ -50,37 +50,47 @@ Note: Please also see [Compatibility](#compatibilty) below
 
 ### Preinstalls / Dependencies
 
-As of September 2024 the Bookworm version of Raspberry Pi OS (Desktop) has the required dependencies preinstalled, so you can skip to **Installation** below. If you are using the Lite version you will need to install the following:
-- [flask](https://flask.palletsprojects.com/en/3.0.x/installation/#install-flask)
-- [Picamera2](https://github.com/raspberrypi/picamera2)
+The drop-rpi plugin requires the core package installed in the same Python
+environment that runs CamUI. Install Flask and Pillow in its virtual
+environment; install NumPy, OpenCV, Picamera2, and libcamera from Raspberry Pi
+OS packages. The virtual environment must use `--system-site-packages` so the
+camera libraries remain visible.
 
 ### drop-rpi NDVI / Calibration plugin
 
-This fork ships a `drop_webui` plugin (`plugins/drop_rpi.py`) that adds NDVI
-and Calibration tabs. It additionally needs NumPy and OpenCV
-(`sudo apt install python3-numpy python3-opencv`) and the parent drop-rpi
-repository (found automatically, or set `DROP_RPI_DIR`). If these are missing
-the plugin is skipped and CamUI runs as usual.
+This checkout ships a `drop_webui` plugin (`plugins/drop_rpi.py`) that adds
+NDVI and Calibration tabs. It locates the parent drop-rpi checkout
+automatically, or uses `DROP_RPI_DIR` when CamUI is elsewhere. If the core
+package is missing, startup reports how to install it into the CamUI
+environment instead of silently disabling the plugin.
 
 ### Installation
 
-1. Update Raspberry Pi OS: 
+1. Install the Raspberry Pi OS packages used by the core and camera stack:
 ```bash
-sudo apt update && sudo apt upgrade -y
+sudo apt update
+sudo apt install python3-full python3-numpy python3-opencv python3-picamera2 python3-libcamera
 ```
-2. Clone the repository to your Raspberry Pi:
+2. Clone this repository and its CamUI submodule:
 ```bash
-git clone https://github.com/monkeymademe/picamera2-WebUI.git
+git clone --recurse-submodules git@github.com:pivotvra/drop-rpi.git
 ```
-3. Enter the directory: 
+3. Enter the checkout, create a Pi-compatible virtual environment, and install
+the package and CamUI's user-space dependencies:
 ```bash
-cd picamera2-WebUI
+cd drop-rpi
+python3 -m venv --system-site-packages .venv
+. .venv/bin/activate
+python -m pip install --upgrade pip
+python -m pip install -e .
+python -m pip install -r CamUI/requirements.txt
 ```
-4. Run the application and access the web interface through your browser.
+4. Start CamUI from the checkout root and access the web interface through
+your browser:
 ```bash
-python app.py
+.venv/bin/python CamUI/app.py
 ```
-5. From your broswer, on a device connected to the same network, goto the following address: 'http://**Your IP**:8080/'
+5. From a device connected to the same network, open `http://<pi-ip>:8080/`.
 
 ### Performance options
 
@@ -90,15 +100,14 @@ The live feed is limited to keep CPU and RAM usage low on the Pi:
 - `--max-live-width 1640` (env `CAMUI_MAX_LIVE_WIDTH`): the live feed uses the largest available resolution not wider than this (`0` = no cap). Still captures always use the full still resolution.
 
 ```bash
-python app.py --max-fps 10 --max-live-width 1280
+.venv/bin/python CamUI/app.py --max-fps 10 --max-live-width 1280
 ```
 
-## Running as a service 
+## Running as a service
 
-- Run the following command and note down the location for python which python should look like "/usr/bin/python" `which python`
-- Goto the following directory `cd /etc/systemd/system/`
-- Create and edit the following file `sudo nano picamera2-webui.service`
-- Paste this into the file, in the line "ExecStart" the 1st part should be the result of your "which python" command we did at the start (if its the same then its all good) the 2nd path is the location of the cloned repo with the app.py
+Use the virtual-environment interpreter created above so the service sees both
+the installed drop-rpi package and Raspberry Pi OS camera libraries. Replace
+`/home/pi/drop-rpi` with the checkout path:
   
 ```bash
 [Unit]
@@ -106,7 +115,9 @@ Description=CamUI Server
 After=network.target
 [Service]
 Type=simple
-ExecStart=/usr/bin/python /home/pi/CamUI/app.py
+WorkingDirectory=/home/pi/drop-rpi/CamUI
+Environment=DROP_RPI_DIR=/home/pi/drop-rpi
+ExecStart=/home/pi/drop-rpi/.venv/bin/python /home/pi/drop-rpi/CamUI/app.py
 Restart=always
 [Install]
 WantedBy=multi-user.target

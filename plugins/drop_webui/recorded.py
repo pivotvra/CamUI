@@ -16,9 +16,7 @@ from itertools import groupby
 import cv2
 import numpy as np
 
-import alignment
-import evaluate_frames
-import frame_quality
+from drop_rpi import alignment, evaluate_frames, frame_quality
 
 from . import camera_io
 

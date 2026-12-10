@@ -19,9 +19,8 @@ import time
 import cv2
 import numpy as np
 
-import alignment
-import calib_core
-import frame_quality
+from drop_rpi import alignment, frame_quality
+from drop_rpi.calibration import core as calib_core
 
 from . import camera_io, service as service_mod
 

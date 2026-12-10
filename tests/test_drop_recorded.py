@@ -1,5 +1,7 @@
 import csv
 import io
+import importlib.util
+import os
 from pathlib import Path
 import sys
 import tempfile
@@ -16,10 +18,29 @@ from jinja2 import ChoiceLoader, DictLoader, FileSystemLoader
 
 CAMUI = Path(__file__).resolve().parents[1]
 REPO = CAMUI.parent
-sys.path[:0] = [str(CAMUI / "plugins"), str(REPO / "Claude_xaris"), str(REPO / "calibration")]
+DROP_WEBUI = CAMUI / "plugins" / "drop_webui"
+drop_webui = sys.modules.get("drop_webui")
+if drop_webui is None or Path(drop_webui.__file__).resolve() != (DROP_WEBUI / "__init__.py").resolve():
+    spec = importlib.util.spec_from_file_location(
+        "drop_webui", DROP_WEBUI / "__init__.py",
+        submodule_search_locations=[str(DROP_WEBUI)],
+    )
+    if spec is None or spec.loader is None:
+        raise ImportError(f"Cannot load drop_webui package from {DROP_WEBUI}")
+    drop_webui = importlib.util.module_from_spec(spec)
+    sys.modules[spec.name] = drop_webui
+    spec.loader.exec_module(drop_webui)
 
-import frame_quality
-import alignment
+from drop_rpi import (
+    alignment,
+    evaluate_frames,
+    frame_quality,
+    gps as gps_module,
+    ndvi,
+    weather as weather_module,
+)
+from drop_webui import find_repo
+from drop_webui.field_env import FieldEnvironment
 from drop_webui.routes import create_blueprint
 from drop_webui.service import DropService
 
@@ -52,6 +73,17 @@ class RecordedTests(unittest.TestCase):
             FileSystemLoader(str(CAMUI / "plugins/drop_webui/templates")),
         ])
         self.client = self.app.test_client()
+
+    def test_plugin_resolves_the_installed_checkout_and_environment_modules(self):
+        with patch.dict(os.environ):
+            os.environ.pop("DROP_RPI_DIR", None)
+            self.assertEqual(find_repo(), str(REPO))
+        with patch.dict(os.environ, {"DROP_RPI_DIR": str(REPO)}):
+            self.assertEqual(find_repo(), str(REPO))
+
+        environment = FieldEnvironment(str(self.repo / "data"))
+        self.assertIs(environment.gps_mod, gps_module)
+        self.assertIs(environment.weather_mod, weather_module)
 
     @staticmethod
     def png(image):
@@ -207,8 +239,6 @@ class RecordedTests(unittest.TestCase):
             self.assertIn(label, response.data)
 
     def test_shared_band_evaluator_preserves_default_metrics(self):
-        import ndvi
-
         ir = ndvi.normalise(ndvi.extract_band(self.image, "IR"))
         red = ndvi.normalise(ndvi.extract_band(self.image, "RED"))
         expected = frame_quality.evaluate_bands(ir, red)

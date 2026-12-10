@@ -5,27 +5,29 @@ init(app, context) is called by plugins/drop_rpi.py with CamUI's Flask app
 and {'cameras': {num: CameraObject}, 'plugin_hooks': ...}.
 """
 import os
-import sys
+from pathlib import Path
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+
+def _is_checkout(path):
+    return (path / "pyproject.toml").is_file() and (path / "src" / "drop_rpi").is_dir()
 
 
 def find_repo():
-    candidates = [os.environ.get("DROP_RPI_DIR"),
-                  os.path.abspath(os.path.join(HERE, "..", "..", ".."))]
-    for c in candidates:
-        if c and os.path.isfile(os.path.join(c, "Claude_xaris", "alignment.py")):
-            return c
-    raise RuntimeError("drop-rpi repository not found: set DROP_RPI_DIR to its folder")
+    override = os.environ.get("DROP_RPI_DIR")
+    if override:
+        repo = Path(override).expanduser().resolve()
+        if not _is_checkout(repo):
+            raise RuntimeError(f"DROP_RPI_DIR is not a drop-rpi checkout: {repo}")
+        return str(repo)
+
+    repo = Path(__file__).resolve().parents[3]
+    if _is_checkout(repo):
+        return str(repo)
+    raise RuntimeError("drop-rpi checkout not found: set DROP_RPI_DIR to its folder")
 
 
 def init(app, context):
     repo = find_repo()
-    for sub in ("Claude_xaris", "calibration"):
-        path = os.path.join(repo, sub)
-        if path not in sys.path:
-            sys.path.insert(0, path)
-
     from .routes import create_blueprint
     from .service import DropService
 
